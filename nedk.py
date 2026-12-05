@@ -376,7 +376,7 @@ class Obstacle:
             self.safe={gl}
         elif self.kind==OBS_LASER:
             self.ll=random.choice([LANE_T,LANE_M,LANE_B]); self.ly=LANE_Y[self.ll]
-            self.w=12; self.on=34; self.off=22; self.phase=0; self.beam=True
+            self.w=12; self.on=34; self.off=22; self.phase=self.on; self.beam=False
             self.color=C_RED; self.safe={l for l in [LANE_T,LANE_M,LANE_B] if l!=self.ll}
         elif self.kind==OBS_MISSILE:
             self.ml=random.choice([LANE_T,LANE_M,LANE_B]); self.my=float(LANE_Y[self.ml])
@@ -438,12 +438,12 @@ class Obstacle:
                 pygame.draw.circle(surf,hl,(r.x+3+w2//2,yy),1)
                 pygame.draw.line(surf,hl,(r.x+3+w2//2,yy),(r.x+r.w-3,yy-3),1)
         gcx=(self.gap_t+self.gap_b)//2; aw=3
-        pygame.draw.polygon(surf,(*c,100),
+        pygame.draw.polygon(surf,c,
             [(ix+self.w//2-aw,gcx-4),(ix+self.w//2+aw,gcx),(ix+self.w//2-aw,gcx+4)])
 
     def _laser(self, surf, ix):
         ly=self.ly; c=self.color; p=(self.on+self.off); ph=self.phase%p
-        er=pygame.Rect(max(0,ix-10),ly-10,20,20)
+        er=pygame.Rect(ix-10,ly-10,20,20)
         pygame.draw.rect(surf,(44,16,16),er); pygame.draw.rect(surf,c,er,2)
         if ph<self.on:
             if ix>2:
@@ -490,12 +490,19 @@ class Obstacle:
 
 class Game:
     def __init__(self):
+        os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "0")
         pygame.init()
         pygame.display.set_caption("Neon Runner")
 
-        on_pi = not os.environ.get("DISPLAY") and sys.platform.startswith("linux")
+        on_pi = (not os.environ.get("DISPLAY")
+                 and not os.environ.get("WAYLAND_DISPLAY")
+                 and sys.platform.startswith("linux"))
         flags = (pygame.FULLSCREEN | pygame.NOFRAME) if on_pi else 0
-        self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
+        try:
+            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
+        except pygame.error:
+            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), pygame.SCALED)
+        self._tgt   = pygame.Surface((SCREEN_W, SCREEN_H))
         self.clock  = pygame.time.Clock()
 
         # Fonts — slightly smaller to fit 180px height
@@ -574,6 +581,9 @@ class Game:
         self.bgx      = 0.0
         self.gndx     = 0.0
         self.city_x   = 0.0
+        self._flash   = 0
+        self._shake   = 0
+        self._dodge_cd= 0
 
     def _start_game(self):
         self._init_game()
@@ -629,19 +639,50 @@ class Game:
 
         # ── in-game ───────────────────────────────────────────────────────
         if self._td is None:
-            self.runner.jump()
+            if pos[1] < TOUCH_SPLIT: self.runner.jump()
+            else:                     self.runner.duck()
             return
         dx = pos[0]-self._td[0]; dy = pos[1]-self._td[1]
         d  = math.hypot(dx, dy)
-        if d < 14:
+        if d < 14 or abs(dy) < abs(dx):
             if pos[1] < TOUCH_SPLIT: self.runner.jump()
             else:                     self.runner.duck()
-        elif abs(dy) >= abs(dx):
-            if dy < -12: self.runner.jump()
-            else:         self.runner.duck()
-        else:
+        elif dy < -12:
             self.runner.jump()
+        else:
+            self.runner.duck()
         self._td = None
+
+    def _spawn_obstacle(self):
+        for _ in range(8):
+            cand = Obstacle(SCREEN_W + 12, self.speed)
+            safe_now = set(cand.safe)
+            for o in self.obs:
+                if abs(o.x - cand.x) < 95:
+                    safe_now &= o.safe
+                elif cand.kind == OBS_MISSILE and o.x < cand.x:
+                    # Ensure faster missile does not overlap slower obstacle with 0 safe lanes
+                    t_catch = (cand.x - o.x) / max(0.1, cand.speed - o.speed)
+                    x_hit = o.x - o.speed * t_catch
+                    if -20 <= x_hit <= SCREEN_W + 20:
+                        safe_now &= o.safe
+            if safe_now:
+                self.obs.append(cand)
+                return
+        # Fallback: pick an obstacle whose safe lanes intersect nearby obstacles
+        cand = Obstacle(SCREEN_W + 12, self.speed)
+        if self.obs:
+            nearby_safe = set(range(len(LANE_Y)))
+            for o in self.obs:
+                if o.x > SCREEN_W - 140:
+                    nearby_safe &= o.safe
+            if nearby_safe:
+                cand.safe = nearby_safe
+                if cand.kind == OBS_PILLAR:
+                    gl = random.choice(sorted(nearby_safe))
+                    gc = LANE_Y[gl]
+                    cand.gap_t = gc - 26; cand.gap_b = gc + 26; cand.safe = {gl}
+        self.obs.append(cand)
 
     # ── collision ─────────────────────────────────────────────────────────
 
@@ -654,6 +695,14 @@ class Game:
     def update(self):
         for r in self._rips: r.update()
         self._rips = [r for r in self._rips if r.life > 0]
+        if self.state == ST_GAMEOVER:
+            self.runner.update()
+            for p in self.parts: p.update()
+            self.parts = [p for p in self.parts if p.life > 0]
+            for p in self._pops: p.update()
+            self._pops = [p for p in self._pops if p.life > 0]
+            if self._flash > 0: self._flash -= 1
+            return
         if self.state != ST_PLAYING: return
 
         self._lscore = self.score
@@ -670,15 +719,11 @@ class Game:
         if self._flash > 0: self._flash -= 1
 
         if self._dodge_cd > 0: self._dodge_cd -= 1
-        for o in self.obs:
-            if self._dodge_cd == 0 and 55 < int(o.x) < 67:
-                self._pops.append(Popup(self.runner.x, int(self.runner.y)-22, "DODGE", C_GREEN))
-                self._dodge_cd = 30
 
         self.sgap   = max(40, 90 - self.score//2)
         self.stimer += 1
         if self.stimer >= self.sgap:
-            self.obs.append(Obstacle(SCREEN_W+12, self.speed))
+            self._spawn_obstacle()
             self.stimer = 0
 
         for o in self.obs:
@@ -712,6 +757,12 @@ class Game:
                     self.runner.y + random.uniform(-14,14),
                     random.choice([C_YELLOW,C_PINK,C_CYAN,C_WHITE,C_ORANGE]),
                     Particle.SPARK))
+        elif self._dodge_cd == 0:
+            for o in self.obs:
+                if 45 < int(o.x) < 58:
+                    self._pops.append(Popup(self.runner.x, int(self.runner.y)-22, "DODGE", C_GREEN))
+                    self._dodge_cd = 30
+                    break
 
     # ── draw helpers ──────────────────────────────────────────────────────
 
@@ -827,10 +878,10 @@ class Game:
         text_ctr(s, self.f_xl, "NEON  RUNNER", tc, SCREEN_W//2, 5, shadow=(65,48,0))
 
         # Preview zone y=22..68
-        prev_zone = pygame.Rect(SCREEN_W//2-36, 22, 72, 46)
-        tmp = pygame.Surface((72,46), pygame.SRCALPHA)
+        prev_zone = pygame.Rect(SCREEN_W//2-42, 18, 84, 52)
+        tmp = pygame.Surface((84, 52), pygame.SRCALPHA)
         prev = RUNNER_CLASSES[self.char_idx](self.char_idx)
-        prev.t = pygame.time.get_ticks()//16; prev.x=36; prev.y=28
+        prev.t = pygame.time.get_ticks()//16; prev.x=42; prev.y=30
         prev.draw(tmp)
         old_clip = s.get_clip(); s.set_clip(prev_zone)
         s.blit(tmp,(prev_zone.x,prev_zone.y)); s.set_clip(old_clip)
@@ -876,7 +927,7 @@ class Game:
             shake = (0,0)
             if self._shake > 0:
                 shake=(random.randint(-3,3),random.randint(-3,3)); self._shake-=1
-            tgt = pygame.Surface((SCREEN_W,SCREEN_H))
+            tgt = self._tgt
             self._bg(tgt, self.bgx)
             self._city(tgt)
             self._ground(tgt)
@@ -901,15 +952,18 @@ class Game:
                 if ev.type == pygame.QUIT:
                     pygame.quit(); sys.exit()
                 elif ev.type == pygame.KEYDOWN:
-                    if   ev.key == pygame.K_UP:     self.runner.jump()
-                    elif ev.key == pygame.K_DOWN:   self.runner.duck()
-                    elif ev.key == pygame.K_ESCAPE:
-                        if   self.state == ST_PLAYING:  self.state = ST_GAMEOVER
-                        elif self.state in (ST_CHAR, ST_GAMEOVER): self.state = ST_MENU
+                    if self.state == ST_PLAYING:
+                        if ev.key == pygame.K_UP:     self.runner.jump()
+                        elif ev.key == pygame.K_DOWN: self.runner.duck()
+                    if ev.key == pygame.K_ESCAPE:
+                        if self.state in (ST_PLAYING, ST_CHAR, ST_GAMEOVER):
+                            self.state = ST_MENU
                 elif ev.type == pygame.MOUSEBUTTONDOWN:
-                    self._press(ev.pos)
+                    if not getattr(ev, "touch", False) and ev.button == 1:
+                        self._press(ev.pos)
                 elif ev.type == pygame.MOUSEBUTTONUP:
-                    self._release(ev.pos)
+                    if not getattr(ev, "touch", False) and ev.button == 1:
+                        self._release(ev.pos)
                 elif ev.type == pygame.FINGERDOWN:
                     self._press((int(ev.x*SCREEN_W), int(ev.y*SCREEN_H)))
                 elif ev.type == pygame.FINGERUP:

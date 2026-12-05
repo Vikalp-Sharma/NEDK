@@ -1,6 +1,6 @@
 <div align="center">
 
-```
+```text
 ███╗   ██╗███████╗ ██████╗ ███╗   ██╗
 ████╗  ██║██╔════╝██╔═══██╗████╗  ██║
 ██╔██╗ ██║█████╗  ██║   ██║██╔██╗ ██║
@@ -15,83 +15,58 @@
 ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝
 ```
 
-### an endless runner for a 3.2" Raspberry Pi touchscreen
+### An Endless Runner for a 3.2" Raspberry Pi Touchscreen (`nedk.py`)
 
-[![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python)](https://www.python.org/)
-[![Pygame](https://img.shields.io/badge/Pygame-2.x-05EAD1?style=flat-square&logo=pygame)](https://www.pygame.org/)
-[![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-Touchscreen-C51A4A?style=flat-square&logo=raspberrypi)](https://www.raspberrypi.com/)
-[![Display](https://img.shields.io/badge/320×180-Resolution-8A2BE2?style=flat-square)](#)
-[![60 FPS](https://img.shields.io/badge/60-FPS-00E676?style=flat-square)](#)
-[![License](https://img.shields.io/badge/License-No--Copy-B900F8?style=flat-square)](./LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Pygame](https://img.shields.io/badge/Pygame-2.x-05EAD1?style=for-the-badge&logo=pygame)](https://www.pygame.org/)
+[![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-320x180%20Touch-C51A4A?style=for-the-badge&logo=raspberrypi)](https://www.raspberrypi.com/)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red?style=for-the-badge)](LICENSE)
+
 </div>
-<br>
+
+---
 
 ## Overview
 
-**Neon Runner** is a self-contained, single-file endless runner built
-for a 3.2" resistive/capacitive touchscreen bolted to a Raspberry Pi.
-No mouse, no keyboard required — just two thumbs and three lanes
-standing between you and a very high score.
+**Neon Runner** (`nedk.py`) is a self-contained single-file endless runner engineered for a `320 × 180` touchscreen attached to a Raspberry Pi (and desktop play during development). Everything — runners, animations, glowing obstacles, city skyline parallax, and particle bursts — is drawn procedurally in Pygame with zero external image or sprite assets.
 
-Dodge spike walls, ceiling spikes, laser gates, gap pillars, and
-homing missiles while a procedurally generated neon city scrolls by
-under a pulsing purple moon. Every runner has a fully hand-drawn
-idle/run/death animation — no sprite sheets, no external assets,
-everything is vector-drawn at runtime.
+---
 
 ## Features
 
-- **4 playable characters** — Duck, Frog, Robot, Cat
-- **5 obstacle types** — ground spikes, ceiling spikes, gap pillars, pulsing laser gates, homing missiles
-- **3-lane vertical movement** with squash/stretch jump physics
-- **Fully procedural** parallax city skyline, starfield, and grid floor
-- **Particle system** — trails, sparks, death bursts, score popups
-- **Touch gestures** — tap or swipe, upper/lower half split
-- **Zero external assets** — every pixel is drawn in code
-- **Auto-fullscreen** on boot when no `DISPLAY` is detected (Pi-ready)
+- **4 Playable Characters**: Duck, Frog, Robot, and Cat with procedural idle/run/death animations
+- **5 Hazard Types**: Ground spikes, ceiling spikes, gap pillars, pulsing laser gates (with warning telegraph phase), and high-speed lane missiles
+- **Guaranteed Passable Spawns**: Safe-lane overlap validator ensures at least one navigable lane stays open
+- **Touch & Dev Controls**: Dedicated `FINGERDOWN`/`FINGERUP` touch handling (SDL mouse-touch synthesis disabled to prevent double jumps), plus keyboard/mouse fallback
+- **Zero External Assets**: Procedural vector graphics, glowing neon effects, particles, and floating popups
+
+---
 
 ## Controls
 
 | Input | Zone | Action |
 |---|---|---|
-| Tap / swipe up | Upper half of screen | **Jump** (move up a lane) |
-| Tap / swipe down | Lower half of screen | **Duck** (move down a lane) |
-| `↑` Arrow key | Keyboard (dev only) | Jump |
-| `↓` Arrow key | Keyboard (dev only) | Duck |
-| `Esc` | Keyboard (dev only) | Back to menu |
+| Tap / swipe up | Upper half | **Jump** (move up one lane) |
+| Tap / swipe down | Lower half | **Duck** (move down one lane) |
+| `↑` Arrow | Keyboard | Jump |
+| `↓` Arrow | Keyboard | Duck |
+| `Esc` | Keyboard | Return to main menu |
+| Character Select | Tap item / outside | Select runner or tap outside cards to return |
 
-Character select is a single tap — pick a runner and you're dropped
-straight back to the main menu. No confirm screen, no back button.
+---
 
-## Getting started
+## Quickstart
 
 ```bash
-pip install pygame
-python3 neon_runner.py
+pip install -r requirements.txt
+python3 nedk.py
 ```
 
-On a Raspberry Pi with no `DISPLAY` set, it launches fullscreen and
-borderless automatically — plug in the touchscreen and go.
+When neither `DISPLAY` nor `WAYLAND_DISPLAY` is set on Linux (e.g., direct Pi framebuffer/KMS console boot), `nedk.py` automatically launches fullscreen borderless at `320 × 180`.
 
-## Tech notes
-
-| | |
-|---|---|
-| **Engine** | pygame, software surfaces, additive-blend glow effects |
-| **Resolution** | 320 × 180 @ 60 FPS |
-| **Rendering** | per-frame vector draw, no sprite sheets |
-| **Lanes** | 3 fixed Y-positions, spring-interpolated transitions |
-| **Input** | `FINGERDOWN` / `FINGERUP` events, mouse fallback for dev |
-| **Structure** | single file, state machine (`MENU` / `CHAR` / `PLAYING` / `GAMEOVER`) |
+---
 
 ## License
 
-This project is released under a **No-Copy License** — see [`LICENSE`](./LICENSE).
-
-You may view and run this code. You may **not** copy, redistribute,
-rehost, rebrand, resell, or repackage this project or any substantial
-part of it without explicit written permission from the author.
-
-<div align="center">
-<sub>built by <b>max_cyan</b></sub>
-</div>
+Copyright (c) 2026 Vikalp Sharma. **All Rights Reserved.**  
+Strict No-Copy Proprietary License — copying, redistribution, modification, or derivative use is strictly prohibited without prior written permission. See [`LICENSE`](LICENSE).
